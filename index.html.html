@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terraria-Style Adventure</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #0a0a0a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+        }
+        
+        #gameCanvas {
+            border: 4px solid #444;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            image-rendering: pixelated;
+        }
+        
+        .ui-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        .stats {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 15px;
+            border-radius: 5px;
+            font-size: 14px;
+            border: 2px solid #555;
+        }
+        
+        .health-bar {
+            margin: 5px 0;
+        }
+        
+        .bar-container {
+            width: 150px;
+            height: 20px;
+            background: #333;
+            border: 2px solid #666;
+            border-radius: 3px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .bar-fill {
+            height: 100%;
+            background: linear-gradient(to bottom, #ff6b6b, #c92a2a);
+            transition: width 0.3s;
+        }
+        
+        .bar-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-weight: bold;
+            font-size: 12px;
+            text-shadow: 1px 1px 2px black;
+        }
+        
+        .hotbar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 5px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 5px;
+            border: 2px solid #555;
+            pointer-events: all;
+        }
+        
+        .hotbar-slot {
+            width: 50px;
+            height: 50px;
+            background: #2a2a2a;
+            border: 2px solid #555;
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+            transition: all 0.2s;
+            font-size: 24px;
+        }
+        
+        .hotbar-slot:hover {
+            background: #3a3a3a;
+            border-color: #777;
+        }
+        
+        .hotbar-slot.selected {
+            border-color: #ffd700;
+            background: #3a3a00;
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+        
+        .hotbar-slot .number {
+            position: absolute;
+            top: 2px;
+            left: 4px;
+            font-size: 10px;
+            color: #999;
+        }
+        
+        .inventory-menu {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.95);
+            border: 3px solid #666;
+            border-radius: 10px;
+            padding: 20px;
+            display: none;
+            pointer-events: all;
+        }
+        
+        .inventory-menu.active {
+            display: block;
+        }
+        
+        .inventory-menu h2 {
+            color: #ffd700;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        
+        .inventory-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 50px);
+            gap: 5px;
+            margin-bottom: 20px;
+        }
+        
+        .inventory-slot {
+            width: 50px;
+            height: 50px;
+            background: #1a1a1a;
+            border: 2px solid #444;
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 20px;
+            position: relative;
+        }
+        
+        .inventory-slot .count {
+            position: absolute;
+            bottom: 2px;
+            right: 4px;
+            font-size: 10px;
+            color: #ffd700;
+        }
+        
+        .crafting-panel {
+            background: #1a1a1a;
+            border: 2px solid #555;
+            border-radius: 5px;
+            padding: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .recipe {
+            background: #2a2a2a;
+            border: 2px solid #444;
+            border-radius: 5px;
+            padding: 10px;
+            margin: 5px 0;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .recipe:hover {
+            border-color: #ffd700;
+            background: #3a3a3a;
+        }
+        
+        .recipe-name {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+        
+        .recipe-requirements {
+            color: #aaa;
+            font-size: 11px;
+            margin-top: 3px;
+        }
+        
+        .close-btn {
+            background: #c92a2a;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div class="ui-container">
+        <div class="stats">
+            <div class="health-bar">
+                <div style="margin-bottom: 5px; color: #ff6b6b;">❤️ Health</div>
+                <div class="bar-container">
+                    <div class="bar-fill" id="healthBar" style="width: 100%"></div>
+                    <div class="bar-text" id="healthText">100/100</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="hotbar" id="hotbar">
+            <!-- Dynamically filled -->
+        </div>
+        
+        <div class="inventory-menu" id="inventoryMenu">
+            <h2>📦 Inventory & Crafting (TAB)</h2>
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+                <div>
+                    <h3 style="color: #aaa; margin-bottom: 10px;">Inventory (36 slots)</h3>
+                    <div class="inventory-grid" id="inventoryGrid"></div>
+                </div>
+                <div>
+                    <h3 style="color: #aaa; margin-bottom: 10px;">Crafting</h3>
+                    <div class="crafting-panel" id="craftingPanel"></div>
+                </div>
+            </div>
+            <button class="close-btn" onclick="toggleInventory()">Close (TAB)</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Configuration
+        const SCREEN_WIDTH = 1200;
+        const SCREEN_HEIGHT = 700;
+        const TILE_SIZE = 24;
+        const WORLD_WIDTH = 300;
+        const WORLD_HEIGHT = 400; // 200 sky + 200 underground
+        const GRAVITY = 0.8;
+        const WALK_SPEED = 4;
+        const JUMP_POWER = -12;
+        
+        canvas.width = SCREEN_WIDTH;
+        canvas.height = SCREEN_HEIGHT;
+        
+        // Tile & Ore Types
+        const TILES = {
+            grass: { color: '#3CA028', drops: null, hardness: 1 },
+            dirt: { color: '#643C1E', drops: null, hardness: 1 },
+            stone: { color: '#505050', drops: 'stone', hardness: 2 },
+            iron: { color: '#A0A0A0', drops: 'iron', hardness: 3 },
+            copper: { color: '#B87333', drops: 'copper', hardness: 2 },
+            gold: { color: '#FFD700', drops: 'gold', hardness: 4 },
+            diamond: { color: '#00FFFF', drops: 'diamond', hardness: 5 },
+            wood: { color: '#8B4513', drops: 'wood', hardness: 1 }
+        };
+        
+        // Game State
+        let cameraX = 0;
+        let cameraY = 0;
+        let keys = {};
+        let selectedHotbarSlot = 0;
+        let damageFlash = 0;
+        let lastShootTime = 0;
+        let shiftPressed = false;
+        
+        // Inventory System
+        let inventory = {};
+        for (let ore in TILES) {
+            if (TILES[ore].drops) inventory[TILES[ore].drops] = 0;
+        }
+        
+        let hotbar = ['wooden_pickaxe', 'gun', 'wooden_sword', 'wooden_axe', null, null, null, null, null];
+        
+        // Tools & Weapons
+        const ITEMS = {
+            wooden_pickaxe: { icon: '⛏️', type: 'tool', power: 1, emoji: '⛏️' },
+            stone_pickaxe: { icon: '⛏️', type: 'tool', power: 2, emoji: '🪨' },
+            iron_pickaxe: { icon: '⛏️', type: 'tool', power: 3, emoji: '⚒️' },
+            wooden_sword: { icon: '⚔️', type: 'weapon', damage: 15, emoji: '🗡️' },
+            iron_sword: { icon: '⚔️', type: 'weapon', damage: 25, emoji: '⚔️' },
+            diamond_sword: { icon: '⚔️', type: 'weapon', damage: 40, emoji: '💎' },
+            wooden_axe: { icon: '🪓', type: 'tool', power: 1, emoji: '🪓' },
+            iron_axe: { icon: '🪓', type: 'tool', power: 2, emoji: '🔨' },
+            gun: { icon: '🔫', type: 'ranged', damage: 10, emoji: '🔫' }
+        };
+        
+        // Crafting Recipes
+        const RECIPES = [
+            { name: 'stone_pickaxe', requires: { stone: 15, wood: 5 }, result: 'stone_pickaxe' },
+            { name: 'iron_pickaxe', requires: { iron: 10, wood: 5 }, result: 'iron_pickaxe' },
+            { name: 'iron_sword', requires: { iron: 10, wood: 3 }, result: 'iron_sword' },
+            { name: 'diamond_sword', requires: { diamond: 5, wood: 2 }, result: 'diamond_sword' },
+            { name: 'iron_axe', requires: { iron: 8, wood: 4 }, result: 'iron_axe' }
+        ];
+        
+        // Player
+        const player = {
+            x: 1000,
+            y: 4600, // Start near surface (200 blocks * 24 pixels = 4800)
+            width: 20,
+            height: 32,
+            velY: 0,
+            health: 100,
+            maxHealth: 100,
+            facingRight: true,
+            onGround: false,
+            
+            takeDamage(amount) {
+                this.health = Math.max(0, this.health - amount);
+                damageFlash = 30;
+                updateHealthBar();
+                if (this.health === 0) this.respawn();
+            },
+            
+            respawn() {
+                this.health = this.maxHealth;
+                this.x = 1000;
+                this.y = 4600;
+                cameraX = 0;
+                cameraY = 0;
+                updateHealthBar();
+            }
+        };
+        
+        // Bullet Class
+        class Bullet {
+            constructor(x, y, dirX, dirY) {
+                this.x = x;
+                this.y = y;
+                this.speed = 12;
+                this.dirX = dirX;
+                this.dirY = dirY;
+                this.active = true;
+                this.distanceTraveled = 0;
+                this.maxDistance = 30 * TILE_SIZE; // 30 blocks
+            }
+            
+            update(enemies) {
+                const moveX = this.dirX * this.speed;
+                const moveY = this.dirY * this.speed;
+                this.x += moveX;
+                this.y += moveY;
+                this.distanceTraveled += Math.sqrt(moveX * moveX + moveY * moveY);
+                
+                if (this.distanceTraveled >= this.maxDistance) {
+                    this.active = false;
+                    return;
+                }
+                
+                // Check enemy collision
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const enemy = enemies[i];
+                    if (this.x >= enemy.x && this.x <= enemy.x + enemy.width &&
+                        this.y >= enemy.y && this.y <= enemy.y + enemy.height) {
+                        enemy.takeDamage(10);
+                        this.active = false;
+                        return;
+                    }
+                }
+            }
+            
+            draw() {
+                const screenX = this.x - cameraX;
+                const screenY = this.y - cameraY;
+                
+                ctx.fillStyle = '#FFFF00';
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.strokeStyle = '#FFA500';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+        
+        let bullets = [];
+        
+        // Tile Class
+        class Tile {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.width = TILE_SIZE;
+                this.height = TILE_SIZE;
+                this.type = type;
+                this.color = TILES[type].color;
+            }
+            
+            draw() {
+                const screenX = this.x - cameraX;
+                const screenY = this.y - cameraY;
+                
+                if (screenX + this.width < 0 || screenX > SCREEN_WIDTH ||
+                    screenY + this.height < 0 || screenY > SCREEN_HEIGHT) return;
+                
+                ctx.fillStyle = this.color;
+                ctx.fillRect(screenX, screenY, this.width, this.height);
+                
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(screenX, screenY, this.width, this.height);
+            }
+            
+            collidesWith(rect) {
+                return rect.x < this.x + this.width &&
+                       rect.x + rect.width > this.x &&
+                       rect.y < this.y + this.height &&
+                       rect.y + rect.height > this.y;
+            }
+            
+            containsPoint(x, y) {
+                return x >= this.x && x < this.x + this.width &&
+                       y >= this.y && y < this.y + this.height;
+            }
+        }
+        
+        // Tree Class
+        class Tree {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.trunkHeight = 4;
+                this.leavesRadius = 2;
+            }
+            
+            draw() {
+                const screenX = this.x - cameraX;
+                const screenY = this.y - cameraY;
+                
+                // Trunk
+                ctx.fillStyle = '#654321';
+                for (let i = 0; i < this.trunkHeight; i++) {
+                    ctx.fillRect(screenX, screenY - i * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+                
+                // Leaves
+                ctx.fillStyle = '#2d5016';
+                const leavesY = screenY - this.trunkHeight * TILE_SIZE;
+                for (let dy = -this.leavesRadius; dy <= this.leavesRadius; dy++) {
+                    for (let dx = -this.leavesRadius; dx <= this.leavesRadius; dx++) {
+                        if (Math.abs(dx) + Math.abs(dy) <= this.leavesRadius) {
+                            ctx.fillRect(screenX + dx * TILE_SIZE, leavesY + dy * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                }
+            }
+            
+            containsPoint(x, y) {
+                for (let i = 0; i < this.trunkHeight; i++) {
+                    if (x >= this.x && x < this.x + TILE_SIZE &&
+                        y >= this.y - (i + 1) * TILE_SIZE && y < this.y - i * TILE_SIZE) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        
+        // Slime Enemy
+        class Slime {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 24;
+                this.height = 20;
+                this.velY = 0;
+                this.dir = 1;
+                this.health = 20;
+                this.maxHealth = 20;
+                this.damage = 5;
+                this.attackCooldown = 0;
+            }
+            
+            takeDamage(amount) {
+                this.health -= amount;
+            }
+            
+            update(tiles) {
+                this.velY += GRAVITY;
+                this.y += this.velY;
+                
+                const rect = { x: this.x, y: this.y, width: this.width, height: this.height };
+                for (const tile of tiles) {
+                    if (tile.collidesWith(rect) && this.velY > 0) {
+                        this.y = tile.y - this.height;
+                        this.velY = -8;
+                        break;
+                    }
+                }
+                
+                this.x += this.dir * 0.8;
+                
+                if (Math.random() < 0.02) this.dir *= -1;
+                
+                this.attackCooldown = Math.max(0, this.attackCooldown - 1);
+                const isColliding = player.x < this.x + this.width &&
+                                   player.x + player.width > this.x &&
+                                   player.y < this.y + this.height &&
+                                   player.y + player.height > this.y;
+                
+                if (isColliding && this.attackCooldown === 0) {
+                    player.takeDamage(this.damage);
+                    this.attackCooldown = 60;
+                }
+            }
+            
+            draw() {
+                const screenX = this.x - cameraX;
+                const screenY = this.y - cameraY;
+                
+                if (screenX + this.width < 0 || screenX > SCREEN_WIDTH) return;
+                
+                ctx.fillStyle = '#0096FF';
+                ctx.globalAlpha = 0.8;
+                ctx.beginPath();
+                ctx.ellipse(screenX + this.width/2, screenY + this.height/2,
+                           this.width/2, this.height/2, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                
+                // Eyes
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(screenX + 7, screenY + 8, 3, 0, Math.PI * 2);
+                ctx.arc(screenX + 17, screenY + 8, 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(screenX + 8, screenY + 8, 1.5, 0, Math.PI * 2);
+                ctx.arc(screenX + 18, screenY + 8, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Health bar
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#333';
+                ctx.fillRect(screenX, screenY - 8, this.width, 3);
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(screenX, screenY - 8, this.width * healthPercent, 3);
+            }
+        }
+        
+        // Skeleton Enemy
+        class Skeleton {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 20;
+                this.height = 32;
+                this.velY = 0;
+                this.dir = 1;
+                this.health = 20;
+                this.maxHealth = 20;
+                this.damage = 5;
+                this.attackCooldown = 0;
+            }
+            
+            takeDamage(amount) {
+                this.health -= amount;
+            }
+            
+            update(tiles) {
+                this.velY += GRAVITY;
+                this.y += this.velY;
+                
+                const rect = { x: this.x, y: this.y, width: this.width, height: this.height };
+                for (const tile of tiles) {
+                    if (tile.collidesWith(rect) && this.velY > 0) {
+                        this.y = tile.y - this.height;
+                        this.velY = 0;
+                        break;
+                    }
+                }
+                
+                // Move towards player (melee only)
+                const playerWorldX = player.x;
+                if (Math.abs(this.x - playerWorldX) > 30) {
+                    this.dir = this.x > playerWorldX ? -1 : 1;
+                    this.x += this.dir * 0.8;
+                }
+                
+                // Melee attack on collision
+                this.attackCooldown = Math.max(0, this.attackCooldown - 1);
+                const isColliding = player.x < this.x + this.width &&
+                                   player.x + player.width > this.x &&
+                                   player.y < this.y + this.height &&
+                                   player.y + player.height > this.y;
+                
+                if (isColliding && this.attackCooldown === 0) {
+                    player.takeDamage(this.damage);
+                    this.attackCooldown = 60;
+                }
+            }
+            
+            draw() {
+                const screenX = this.x - cameraX;
+                const screenY = this.y - cameraY;
+                
+                if (screenX + this.width < 0 || screenX > SCREEN_WIDTH) return;
+                
+                ctx.fillStyle = '#e0e0e0';
+                ctx.fillRect(screenX + 6, screenY + 8, 8, 12);
+                ctx.fillStyle = '#f5f5f5';
+                ctx.fillRect(screenX + 5, screenY, 10, 10);
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(screenX + 7, screenY + 3, 2, 2);
+                ctx.fillRect(screenX + 11, screenY + 3, 2, 2);
+                ctx.fillStyle = '#d0d0d0';
+                ctx.fillRect(screenX + 3, screenY + 10, 3, 8);
+                ctx.fillRect(screenX + 14, screenY + 10, 3, 8);
+                ctx.fillRect(screenX + 7, screenY + 20, 3, 12);
+                ctx.fillRect(screenX + 10, screenY + 20, 3, 12);
+                
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = '#333';
+                ctx.fillRect(screenX, screenY - 8, this.width, 3);
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(screenX, screenY - 8, this.width * healthPercent, 3);
+            }
+        }
+        
+        let worldTiles = [];
+        let trees = [];
+        let enemies = [];
+        let enemyProjectiles = [];
+        let clouds = [];
+        
+        // Cloud Class
+        class Cloud {
+            constructor(x, y, width) {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = TILE_SIZE;
+            }
+            
+            draw() {
+                const screenX = this.x - cameraX;
+                const screenY = this.y - cameraY;
+                
+                if (screenX + this.width < 0 || screenX > SCREEN_WIDTH) return;
+                
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.fillRect(screenX, screenY, this.width, this.height);
+                
+                ctx.strokeStyle = 'rgba(200, 200, 200, 0.5)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(screenX, screenY, this.width, this.height);
+            }
+            
+            collidesWith(rect) {
+                return rect.x < this.x + this.width &&
+                       rect.x + rect.width > this.x &&
+                       rect.y < this.y + this.height &&
+                       rect.y + rect.height > this.y;
+            }
+        }
+        
+        // Generate World with Caves (Terraria-style)
+        function generateWorld() {
+            const SURFACE_LEVEL = 200; // Sky is blocks 0-199, ground starts at 200
+            
+            // Generate clouds in sky
+            for (let i = 0; i < 50; i++) {
+                const cloudX = Math.random() * WORLD_WIDTH * TILE_SIZE;
+                const cloudY = Math.random() * 150 * TILE_SIZE; // Clouds in upper sky
+                const cloudWidth = (2 + Math.floor(Math.random() * 4)) * TILE_SIZE;
+                clouds.push(new Cloud(cloudX, cloudY, cloudWidth));
+            }
+            
+            // Perlin-like noise for cave generation
+            const caveNoise = [];
+            for (let x = 0; x < WORLD_WIDTH; x++) {
+                caveNoise[x] = [];
+                for (let y = 0; y < WORLD_HEIGHT; y++) {
+                    const n1 = Math.sin(x * 0.1) * Math.cos(y * 0.1);
+                    const n2 = Math.sin(x * 0.05 + 100) * Math.cos(y * 0.05 + 100);
+                    caveNoise[x][y] = (n1 + n2) / 2;
+                }
+            }
+            
+            for (let x = 0; x < WORLD_WIDTH; x++) {
+                const surfaceY = SURFACE_LEVEL + Math.floor(8 * Math.sin(x * 0.1) + 3 * Math.sin(x * 0.3));
+                
+                for (let y = surfaceY; y < WORLD_HEIGHT; y++) {
+                    // Cave generation - more holes underground
+                    const depth = y - surfaceY;
+                    if (depth > 5 && caveNoise[x][y] > 0.25) continue;
+                    
+                    let tileType;
+                    if (y === surfaceY) {
+                        tileType = 'grass';
+                    } else if (y < surfaceY + 8) {
+                        tileType = 'dirt';
+                    } else {
+                        const rand = Math.random();
+                        
+                        if (depth > 150 && rand < 0.008) tileType = 'diamond';
+                        else if (depth > 100 && rand < 0.02) tileType = 'gold';
+                        else if (depth > 60 && rand < 0.04) tileType = 'iron';
+                        else if (depth > 30 && rand < 0.06) tileType = 'copper';
+                        else tileType = 'stone';
+                    }
+                    
+                    worldTiles.push(new Tile(x * TILE_SIZE, y * TILE_SIZE, tileType));
+                }
+                
+                // Trees
+                if (x % 8 === 0 && Math.random() < 0.6) {
+                    trees.push(new Tree(x * TILE_SIZE, surfaceY * TILE_SIZE));
+                }
+            }
+            
+            // Spawn enemies (25% less = 22 instead of 30)
+            for (let i = 0; i < 22; i++) {
+                const x = Math.random() * WORLD_WIDTH * TILE_SIZE;
+                const y = SURFACE_LEVEL * TILE_SIZE - 100; // Spawn near surface
+                if (Math.random() < 0.6) {
+                    enemies.push(new Slime(x, y));
+                } else {
+                    enemies.push(new Skeleton(x, y));
+                }
+            }
+        }
+        
+        generateWorld();
+        
+        // UI Functions
+        function updateHealthBar() {
+            const percent = (player.health / player.maxHealth) * 100;
+            document.getElementById('healthBar').style.width = percent + '%';
+            document.getElementById('healthText').textContent = Math.floor(player.health) + '/' + player.maxHealth;
+        }
+        
+        function updateHotbar() {
+            const hotbarEl = document.getElementById('hotbar');
+            hotbarEl.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'hotbar-slot' + (i === selectedHotbarSlot ? ' selected' : '');
+                slot.innerHTML = `<span class="number">${i + 1}</span>`;
+                if (hotbar[i] && ITEMS[hotbar[i]]) {
+                    slot.innerHTML += ITEMS[hotbar[i]].emoji;
+                }
+                slot.onclick = () => selectHotbarSlot(i);
+                hotbarEl.appendChild(slot);
+            }
+        }
+        
+        function selectHotbarSlot(index) {
+            selectedHotbarSlot = index;
+            updateHotbar();
+        }
+        
+        function updateInventory() {
+            const grid = document.getElementById('inventoryGrid');
+            grid.innerHTML = '';
+            
+            let slotIndex = 0;
+            for (let item in inventory) {
+                if (slotIndex >= 36) break;
+                const slot = document.createElement('div');
+                slot.className = 'inventory-slot';
+                if (inventory[item] > 0) {
+                    const emoji = {'wood': '🪵', 'stone': '🪨', 'iron': '⚙️', 'copper': '🟠', 'gold': '💰', 'diamond': '💎'}[item] || '📦';
+                    slot.innerHTML = emoji + `<span class="count">${inventory[item]}</span>`;
+                }
+                grid.appendChild(slot);
+                slotIndex++;
+            }
+            
+            while (slotIndex < 36) {
+                const slot = document.createElement('div');
+                slot.className = 'inventory-slot';
+                grid.appendChild(slot);
+                slotIndex++;
+            }
+            
+            updateCraftingPanel();
+        }
+        
+        function updateCraftingPanel() {
+            const panel = document.getElementById('craftingPanel');
+            panel.innerHTML = '';
+            
+            for (const recipe of RECIPES) {
+                const canCraft = Object.keys(recipe.requires).every(item => 
+                    inventory[item] >= recipe.requires[item]
+                );
+                
+                const div = document.createElement('div');
+                div.className = 'recipe';
+                const item = ITEMS[recipe.result];
+                div.innerHTML = `
+                    <div class="recipe-name">${item.emoji} ${recipe.name.replace(/_/g, ' ')}</div>
+                    <div class="recipe-requirements">
+                        ${Object.keys(recipe.requires).map(r => 
+                            `${r}: ${recipe.requires[r]}`
+                        ).join(', ')}
+                    </div>
+                `;
+                
+                if (canCraft) {
+                    div.onclick = () => craftItem(recipe);
+                } else {
+                    div.style.opacity = '0.5';
+                    div.style.cursor = 'not-allowed';
+                }
+                
+                panel.appendChild(div);
+            }
+        }
+        
+        function craftItem(recipe) {
+            for (let item in recipe.requires) {
+                if (inventory[item] < recipe.requires[item]) return;
+            }
+            
+            for (let item in recipe.requires) {
+                inventory[item] -= recipe.requires[item];
+            }
+            
+            // Add to first empty hotbar slot
+            for (let i = 0; i < hotbar.length; i++) {
+                if (!hotbar[i]) {
+                    hotbar[i] = recipe.result;
+                    break;
+                }
+            }
+            
+            updateInventory();
+            updateHotbar();
+        }
+        
+        function toggleInventory() {
+            const menu = document.getElementById('inventoryMenu');
+            menu.classList.toggle('active');
+            updateInventory();
+        }
+        
+        // Input
+        window.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            if (e.key === ' ') {
+                keys['space'] = true;
+                e.preventDefault();
+            }
+            
+            if (e.key === 'Shift') {
+                shiftPressed = true;
+            }
+            
+            const num = parseInt(e.key);
+            if (num >= 1 && num <= 9) {
+                selectHotbarSlot(num - 1);
+            }
+            
+            if (e.key === 'Tab' || e.key.toLowerCase() === 'e') {
+                toggleInventory();
+                e.preventDefault();
+            }
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+            if (e.key === ' ') keys['space'] = false;
+            if (e.key === 'Shift') shiftPressed = false;
+        });
+        
+        // Mouse
+        let mousePos = null;
+        let mouseDown = false;
+        
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mousePos = {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
+        });
+        
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 0) {
+                mouseDown = true;
+                handleAction();
+            }
+        });
+        
+        canvas.addEventListener('mouseup', (e) => {
+            if (e.button === 0) mouseDown = false;
+        });
+        
+        function handleAction() {
+            if (!mousePos) return;
+            
+            const equipped = hotbar[selectedHotbarSlot];
+            if (!equipped || !ITEMS[equipped]) return;
+            
+            const item = ITEMS[equipped];
+            const targetX = mousePos.x + cameraX;
+            const targetY = mousePos.y + cameraY;
+            const playerCenterX = player.x + player.width / 2;
+            const playerCenterY = player.y + player.height / 2;
+            
+            // Check reach distance (15 blocks)
+            const dx = targetX - playerCenterX;
+            const dy = targetY - playerCenterY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const maxReach = 15 * TILE_SIZE;
+            
+            if (distance > maxReach) return; // Too far away!
+            
+            if (item.type === 'tool') {
+                // Mining
+                for (let i = worldTiles.length - 1; i >= 0; i--) {
+                    if (worldTiles[i].containsPoint(targetX, targetY)) {
+                        const tile = worldTiles[i];
+                        const drop = TILES[tile.type].drops;
+                        if (drop) inventory[drop]++;
+                        worldTiles.splice(i, 1);
+                        updateInventory();
+                        break;
+                    }
+                }
+                
+                // Chopping trees
+                for (let i = trees.length - 1; i >= 0; i--) {
+                    if (trees[i].containsPoint(targetX, targetY)) {
+                        inventory.wood += 5;
+                        trees.splice(i, 1);
+                        updateInventory();
+                        break;
+                    }
+                }
+            } else if (item.type === 'weapon') {
+                // Melee attack
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const enemy = enemies[i];
+                    const enemyDist = Math.sqrt(
+                        Math.pow(enemy.x + enemy.width/2 - playerCenterX, 2) +
+                        Math.pow(enemy.y + enemy.height/2 - playerCenterY, 2)
+                    );
+                    if (enemyDist < 50) {
+                        enemy.takeDamage(item.damage);
+                    }
+                }
+            }
+        }
+        
+        function shootGun() {
+            if (!mousePos) return;
+            
+            const equipped = hotbar[selectedHotbarSlot];
+            if (equipped !== 'gun') return;
+            
+            const now = Date.now();
+            if (now - lastShootTime < 200) return; // Fire rate
+            
+            lastShootTime = now;
+            
+            const playerCenterX = player.x + player.width / 2;
+            const playerCenterY = player.y + player.height / 2;
+            const targetX = mousePos.x + cameraX;
+            const targetY = mousePos.y + cameraY;
+            
+            const dx = targetX - playerCenterX;
+            const dy = targetY - playerCenterY;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            bullets.push(new Bullet(
+                playerCenterX,
+                playerCenterY,
+                dx / dist,
+                dy / dist
+            ));
+        }
+        
+        // Game Loop
+        function gameLoop() {
+            ctx.fillStyle = '#87CEEB';
+            ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+            
+            // Player movement
+            let moveX = 0;
+            if (keys['a']) {
+                moveX = -WALK_SPEED;
+                player.facingRight = false;
+            }
+            if (keys['d']) {
+                moveX = WALK_SPEED;
+                player.facingRight = true;
+            }
+            
+            // Apply horizontal movement with collision check
+            player.x += moveX;
+            let horizontalCollision = false;
+            
+            for (const tile of worldTiles) {
+                const playerRect = { x: player.x, y: player.y, width: player.width, height: player.height };
+                if (tile.collidesWith(playerRect)) {
+                    // Push player out of block
+                    if (moveX > 0) {
+                        player.x = tile.x - player.width - 0.1;
+                    } else if (moveX < 0) {
+                        player.x = tile.x + tile.width + 0.1;
+                    }
+                    horizontalCollision = true;
+                    break;
+                }
+            }
+            
+            // Check cloud collision for horizontal movement
+            for (const cloud of clouds) {
+                const playerRect = { x: player.x, y: player.y, width: player.width, height: player.height };
+                if (cloud.collidesWith(playerRect)) {
+                    if (moveX > 0) {
+                        player.x = cloud.x - player.width - 0.1;
+                    } else if (moveX < 0) {
+                        player.x = cloud.x + cloud.width + 0.1;
+                    }
+                    break;
+                }
+            }
+            
+            // Shoot gun with Shift (one shot per press)
+            if (shiftPressed) {
+                shootGun();
+            }
+            
+            // Camera follows player
+            cameraX = (player.x + player.width / 2) - SCREEN_WIDTH / 2;
+            cameraY = (player.y + player.height / 2) - SCREEN_HEIGHT / 2;
+            cameraX = Math.max(0, Math.min(cameraX, WORLD_WIDTH * TILE_SIZE - SCREEN_WIDTH));
+            cameraY = Math.max(0, Math.min(cameraY, WORLD_HEIGHT * TILE_SIZE - SCREEN_HEIGHT));
+            
+            // Gravity
+            player.velY += GRAVITY;
+            player.y += player.velY;
+            
+            // Vertical Collision with tiles
+            player.onGround = false;
+            
+            for (const tile of worldTiles) {
+                const playerRect = { x: player.x, y: player.y, width: player.width, height: player.height };
+                if (tile.collidesWith(playerRect)) {
+                    if (player.velY > 0) {
+                        player.y = tile.y - player.height;
+                        player.velY = 0;
+                        player.onGround = true;
+                    } else if (player.velY < 0) {
+                        player.y = tile.y + tile.height;
+                        player.velY = 0;
+                    }
+                }
+            }
+            
+            // Cloud collision (can stand on clouds from above)
+            for (const cloud of clouds) {
+                const playerRect = { x: player.x, y: player.y, width: player.width, height: player.height };
+                if (cloud.collidesWith(playerRect) && player.velY >= 0) {
+                    // Only collide when falling onto cloud from above
+                    if (player.y + player.height - player.velY <= cloud.y) {
+                        player.y = cloud.y - player.height;
+                        player.velY = 0;
+                        player.onGround = true;
+                    }
+                }
+            }
+            
+            // Jump
+            if (player.onGround && (keys['space'] || keys['w'])) {
+                player.velY = JUMP_POWER;
+            }
+            
+            // Update
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                enemies[i].update(worldTiles);
+                if (enemies[i].health <= 0) enemies.splice(i, 1);
+            }
+            
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                bullets[i].update(enemies);
+                if (!bullets[i].active) bullets.splice(i, 1);
+            }
+            
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                const proj = enemyProjectiles[i];
+                proj.x += proj.dirX * proj.speed;
+                proj.y += proj.dirY * proj.speed;
+                
+                const projSize = 8;
+                const isHit = player.x < proj.x + projSize &&
+                             player.x + player.width > proj.x &&
+                             player.y < proj.y + projSize &&
+                             player.y + player.height > proj.y;
+                
+                if (isHit) {
+                    player.takeDamage(proj.damage);
+                    proj.active = false;
+                }
+                
+                if (!proj.active || proj.x < 0 || proj.x > WORLD_WIDTH * TILE_SIZE) {
+                    enemyProjectiles.splice(i, 1);
+                }
+            }
+            
+            // Draw
+            for (const cloud of clouds) cloud.draw();
+            for (const tile of worldTiles) tile.draw();
+            for (const tree of trees) tree.draw();
+            for (const bullet of bullets) bullet.draw();
+            
+            for (const proj of enemyProjectiles) {
+                const screenX = proj.x - cameraX;
+                const screenY = proj.y - cameraY;
+                ctx.fillStyle = '#ff6b6b';
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            for (const enemy of enemies) enemy.draw();
+            
+            // Draw player (Minecraft-style from image)
+            const screenX = player.x - cameraX;
+            const screenY = player.y - cameraY;
+            
+            // Player always faces forward, no flipping
+            // Head
+            ctx.fillStyle = '#ffcc99';
+            ctx.fillRect(screenX + 5, screenY, 10, 10);
+            
+            // Hair
+            ctx.fillStyle = '#654321';
+            ctx.fillRect(screenX + 4, screenY - 2, 12, 4);
+            
+            // Eyes
+            ctx.fillStyle = '#000';
+            ctx.fillRect(screenX + 7, screenY + 4, 2, 2);
+            ctx.fillRect(screenX + 11, screenY + 4, 2, 2);
+            
+            // Body (blue shirt)
+            ctx.fillStyle = '#4a86e8';
+            ctx.fillRect(screenX + 6, screenY + 10, 8, 12);
+            
+            // Arms
+            ctx.fillStyle = '#ffcc99';
+            ctx.fillRect(screenX + 3, screenY + 11, 3, 8);
+            ctx.fillRect(screenX + 14, screenY + 11, 3, 8);
+            
+            // Legs (dark pants)
+            ctx.fillStyle = '#333';
+            ctx.fillRect(screenX + 7, screenY + 22, 3, 10);
+            ctx.fillRect(screenX + 10, screenY + 22, 3, 10);
+            
+            // Damage flash
+            if (damageFlash > 0) {
+                const gradient = ctx.createRadialGradient(
+                    SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, SCREEN_WIDTH / 4,
+                    SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, SCREEN_WIDTH / 1.5
+                );
+                gradient.addColorStop(0, 'rgba(255, 0, 0, 0)');
+                gradient.addColorStop(1, `rgba(255, 0, 0, ${damageFlash / 60})`);
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+                
+                ctx.strokeStyle = `rgba(255, 0, 0, ${damageFlash / 40})`;
+                ctx.lineWidth = 10;
+                ctx.strokeRect(5, 5, SCREEN_WIDTH - 10, SCREEN_HEIGHT - 10);
+                
+                damageFlash--;
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        updateHotbar();
+        updateInventory();
+        gameLoop();
+    </script>
+</body>
+</html>
